@@ -44,9 +44,9 @@
   .srcbar button{flex:1;font-family:var(--display);font-weight:700;letter-spacing:.07em;text-transform:uppercase;font-size:.68rem;
     padding:10px 6px;border-radius:11px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;backdrop-filter:blur(8px);transition:.16s}
   .srcbar button.on{color:#041014;background:linear-gradient(90deg,var(--amg),var(--amg-2));border-color:transparent}
-  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:16px;backdrop-filter:blur(8px)}
-  .tabs button{font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:.78rem;
-    padding:12px 6px;border-radius:10px;border:0;background:transparent;color:var(--muted);cursor:pointer;transition:.18s}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:16px;backdrop-filter:blur(8px)}
+  .tabs button{font-family:var(--display);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.66rem;
+    padding:12px 3px;border-radius:10px;border:0;background:transparent;color:var(--muted);cursor:pointer;transition:.18s}
   .tabs button.sel{background:linear-gradient(180deg,#1c2228,#12161a);color:var(--amg-2);box-shadow:inset 0 0 0 1px var(--line)}
 
   .hero{position:relative;display:grid;place-items:center;margin:2px 0 14px}
@@ -86,6 +86,18 @@
   .carrot{width:24px;height:24px;position:relative;transition:transform .2s}
   .carrot .d{position:absolute;inset:5px;border-radius:50%;background:#00d6ff;box-shadow:0 0 0 4px #00d6ff33,0 0 14px #00d6ff;border:2px solid #04060a}
   .carrot .arr{position:absolute;top:-6px;left:50%;margin-left:-5px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid #00d6ff;filter:drop-shadow(0 0 4px #00d6ff)}
+  .armcard{display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px;backdrop-filter:blur(8px)}
+  .armcard.armed{border-color:var(--green)} .armcard.alarm{border-color:var(--red);animation:pulse 1s infinite}
+  .armdot{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:1.4rem;background:#0a0f13;border:2px solid var(--muted);color:var(--muted)}
+  .armcard.armed .armdot{border-color:var(--green);color:var(--green);box-shadow:0 0 16px -4px var(--green)}
+  .armcard.alarm .armdot{border-color:var(--red);color:var(--red);box-shadow:0 0 16px -2px var(--red)}
+  .armcard .at{flex:1;min-width:0} .armcard .at b{font-family:var(--display);font-weight:700;font-size:1.3rem;letter-spacing:.1em;text-transform:uppercase}
+  .armcard .at span{display:block;font-size:.72rem;color:var(--muted);margin-top:2px}
+  .armbtn{font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:.8rem;padding:12px 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);cursor:pointer}
+  .alertlog{background:#04060899;border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin-top:4px;max-height:280px;overflow:auto}
+  .alog{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);font-size:.82rem}
+  .alog:last-child{border-bottom:0} .alog .ic{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none}
+  .alog .tx b{font-family:var(--display);font-weight:700} .alog .tx span{display:block;color:var(--muted);font-size:.72rem;margin-top:1px}
 
   .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
   @media(max-width:620px){.grid{grid-template-columns:repeat(2,1fr)}}
@@ -171,7 +183,8 @@
   <div class="tabs" id="tabs">
     <button data-tab="race" class="sel">Race</button>
     <button data-tab="every">Everyday</button>
-    <button data-tab="trips">Trip log</button>
+    <button data-tab="sec">Security</button>
+    <button data-tab="trips">Trips</button>
   </div>
 
   <!-- RACE -->
@@ -223,6 +236,24 @@
       <button class="linkbtn" id="btnDtc" style="flex:1;text-align:center">Read fault codes</button>
       <button class="linkbtn" id="btnTank" style="flex:1;text-align:center">Tank: <span id="tankL">51</span> L</button>
     </div>
+  </div>
+
+  <!-- SECURITY -->
+  <div id="secView" hidden>
+    <div class="armcard" id="armcard">
+      <div class="armdot" id="armdot">○</div>
+      <div class="at"><b id="armState">Disarmed</b><span id="armSub">Tracker idle — demo</span></div>
+      <button class="armbtn" id="armBtn">Arm</button>
+    </div>
+    <div class="grid">
+      <div class="tile"><div class="k">Last ping</div><div class="v" style="font-size:1.3rem"><span id="lastPing">—</span></div></div>
+      <div class="tile"><div class="k">Signal</div><div class="v" style="font-size:1.3rem"><span id="sigState">—</span></div></div>
+      <div class="tile"><div class="k">Power</div><div class="v" style="font-size:1.1rem"><span id="pwrState">—</span></div></div>
+      <div class="tile"><div class="k">Last location</div><div class="v" style="font-size:.95rem"><a id="locLink" href="#" target="_blank" rel="noopener" style="color:var(--amg-2);text-decoration:none">—</a></div></div>
+    </div>
+    <div style="font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px">Event log</div>
+    <div class="alertlog" id="alertlog"></div>
+    <div class="note"><b>Needs the self-hosted tracker hardware</b> (build guide provided). With none connected this tab runs a <b>demo</b>. Armed while parked: a knock, a tilt (tow/jack) or any movement raises an alert — the device sends SMS/call direct from its own SIM and can trigger an independent siren. Location comes from your own server, not any subscription service.</div>
   </div>
 
   <div class="status" style="display:flex;gap:8px;margin:14px 0 10px;flex-wrap:wrap">
@@ -589,9 +620,9 @@
 
   // ============ tabs + source wiring ============
   function selTab(t){tab=t;Array.prototype.forEach.call($('tabs').children,function(b){b.classList.toggle('sel',b.dataset.tab===t);});
-    $('raceView').hidden=t!=='race';$('everyView').hidden=t!=='every';
+    $('raceView').hidden=t!=='race';$('everyView').hidden=t!=='every';$('secView').hidden=t!=='sec';
     if(t==='trips')openTrips();else{$('tripsView').hidden=true;tripsOpen=false;}
-    if(t==='race')sizeTach();if(t==='every'){if(useTiles)initLeaflet();else sizeMap();}}
+    if(t==='race')sizeTach();if(t==='every'){if(useTiles)initLeaflet();else sizeMap();}if(t==='sec')renderSec();}
   $('tabs').addEventListener('click',function(e){var b=e.target.closest('button');if(b)selTab(b.dataset.tab);});
   $('srcbar').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var s=b.dataset.src;
     if(s==='demo'){startDemo();}
@@ -601,9 +632,30 @@
   $('center').addEventListener('click',function(){S.mph=!S.mph;try{localStorage.setItem('amg_mph',S.mph?'1':'0');}catch(e){}});
   $('btnExport');
 
+  // ================= SECURITY (self-hosted tracker view) =================
+  var sec={armed:false,alarm:false,pos:{lat:51.5074,lon:-0.1278},lastPing:Date.now(),signal:'OK',power:'Main 12V',battery:100,alerts:[]};
+  function secAddAlert(msg,color){sec.alerts.unshift({t:Date.now(),msg:msg,color:color});if(sec.alerts.length>40)sec.alerts.pop();if(tab==='sec')renderSec();}
+  function renderSec(){var c=$('armcard');if(!c)return;c.classList.toggle('armed',sec.armed&&!sec.alarm);c.classList.toggle('alarm',sec.alarm);
+    $('armState').textContent=sec.alarm?'ALARM':(sec.armed?'Armed':'Disarmed');
+    $('armSub').textContent=sec.alarm?'Tamper detected — alerting':(sec.armed?'Watching — parked':'Tracker idle — demo');
+    $('armdot').textContent=sec.alarm?'!':(sec.armed?'◉':'○');$('armBtn').textContent=sec.armed?'Disarm':'Arm';
+    var ago=Math.max(0,Math.round((Date.now()-sec.lastPing)/1000));$('lastPing').textContent=ago<60?ago+'s ago':Math.round(ago/60)+'m ago';
+    var sg=$('sigState');sg.textContent=sec.signal;sg.style.color=sec.signal==='LOST'?'var(--red)':(sec.signal==='WEAK'?'var(--amber)':'var(--green)');
+    $('pwrState').textContent=sec.power==='Main 12V'?'Main 12V':'Backup '+sec.battery+'%';$('pwrState').style.color=sec.power==='Main 12V'?'var(--fg)':'var(--amber)';
+    $('locLink').textContent=sec.pos.lat.toFixed(5)+', '+sec.pos.lon.toFixed(5);$('locLink').href='https://www.google.com/maps?q='+sec.pos.lat+','+sec.pos.lon;
+    var L=$('alertlog');L.innerHTML=sec.alerts.length?sec.alerts.map(function(a){return '<div class="alog"><div class="ic" style="background:'+a.color+'"></div><div class="tx"><b>'+a.msg+'</b><span>'+new Date(a.t).toLocaleTimeString()+'</span></div></div>';}).join(''):'<div class="alog" style="border:0;color:var(--muted)">No events. Arm the car when you park.</div>';}
+  $('armBtn').addEventListener('click',function(){if(sec.alarm){sec.alarm=false;secAddAlert('Alarm cleared','#36d47f');}sec.armed=!sec.armed;secAddAlert(sec.armed?'Armed — car parked':'Disarmed','#00d6ff');renderSec();});
+  function secDemo(){if(tab!=='sec')return;sec.lastPing=Date.now();
+    if(sec.armed&&!sec.alarm&&Math.random()<0.14){var r=Math.random();
+      if(r<0.4)secAddAlert('Knock detected on the car','#ffb23e');
+      else if(r<0.7){secAddAlert('Tilt — possible jack / tow','#ff3b47');sec.alarm=true;}
+      else {secAddAlert('MOVEMENT while armed','#ff3b47');sec.alarm=true;}}
+    if(Math.random()<0.06)sec.signal=Math.random()<0.5?'WEAK':'OK';
+    renderSec();}
+
   // ============ boot ============
   window.addEventListener('resize',function(){sizeTach();sizeMap();sizeGraph();});
-  sizeTach();sizeMap();sizeGraph();initTrips();
+  sizeTach();sizeMap();sizeGraph();initTrips();setInterval(secDemo,2500);renderSec();
   try{var cp=localStorage.getItem('amg_car');if(cp)applyCar(cp);}catch(e){}
   requestAnimationFrame(frame);
   startDemo();
