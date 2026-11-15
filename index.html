@@ -1,0 +1,612 @@
+<meta charset="utf-8">
+<title>AMG Telemetry</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#06080a">
+<link rel="manifest" href='data:application/manifest+json,{"name":"AMG Telemetry","short_name":"AMG","start_url":".","display":"standalone","background_color":"%2306080a","theme_color":"%2306080a","icons":[]}'>
+<style>
+  /* Carbon cockpit · RACE + EVERYDAY + TRIPS · 60fps smoothed · self-contained live map */
+  :root{
+    --bg:#06080a; --panel:#111418cc; --panel-2:#171b20cc; --line:#262b31;
+    --fg:#f4f6f8; --muted:#848b94; --amg:#00a6c7; --amg-2:#00d6ff;
+    --red:#ff3b47; --amber:#ffb23e; --green:#36d47f;
+    --display:"Rajdhani",system-ui,"Segoe UI",sans-serif; --body:"Inter",system-ui,sans-serif;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;color:var(--fg);font-family:var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden;
+    background:radial-gradient(135% 95% at 50% -18%, #16232d 0%, #0a0e12 52%, var(--bg) 100%) fixed;}
+  body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+    background:repeating-linear-gradient(45deg,#ffffff03 0 2px,#00000000 2px 4px),repeating-linear-gradient(-45deg,#ffffff03 0 2px,#00000000 2px 4px);}
+  .wrap{max-width:960px;margin:0 auto;padding-block:16px 36px;
+    padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .badge{display:flex;align-items:center;gap:11px}
+  .ring{width:36px;height:36px;border-radius:50%;border:2px solid var(--amg);display:grid;place-items:center;
+    font-family:var(--display);font-weight:700;color:var(--amg-2);box-shadow:0 0 22px -5px var(--amg);background:#0a0f13}
+  .badge h1{font-family:var(--display);font-weight:700;font-size:1.1rem;letter-spacing:.16em;text-transform:uppercase;margin:0;line-height:1}
+  .badge span{font-size:.56rem;letter-spacing:.3em;color:var(--muted);text-transform:uppercase}
+  .conn{display:flex;align-items:center;gap:7px;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 11px;backdrop-filter:blur(8px);white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none;transition:.3s}
+  .dot.g{background:var(--green);box-shadow:0 0 10px var(--green)} .dot.c{background:var(--amg-2);box-shadow:0 0 10px var(--amg-2)}
+  @keyframes pulse{50%{opacity:.35}}
+
+  .carhero{position:relative;height:112px;margin:2px 0 12px;display:grid;place-items:center;
+    -webkit-mask:linear-gradient(#000 66%,transparent);mask:linear-gradient(#000 66%,transparent)}
+  .carsvg{width:min(100%,520px);height:100%;transition:opacity .4s}
+  #carPhoto{position:absolute;inset:0;width:100%;height:112px;object-fit:cover;border-radius:16px;
+    -webkit-mask:linear-gradient(#000 62%,transparent);mask:linear-gradient(#000 62%,transparent)}
+  .carset{position:absolute;top:2px;right:0;z-index:2;background:var(--panel);border:1px solid var(--line);color:var(--amg-2);
+    font-size:.54rem;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border-radius:8px;cursor:pointer;backdrop-filter:blur(8px)}
+
+  .srcbar{display:flex;gap:6px;margin-bottom:9px}
+  .srcbar button{flex:1;font-family:var(--display);font-weight:700;letter-spacing:.07em;text-transform:uppercase;font-size:.68rem;
+    padding:10px 6px;border-radius:11px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;backdrop-filter:blur(8px);transition:.16s}
+  .srcbar button.on{color:#041014;background:linear-gradient(90deg,var(--amg),var(--amg-2));border-color:transparent}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:16px;backdrop-filter:blur(8px)}
+  .tabs button{font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:.78rem;
+    padding:12px 6px;border-radius:10px;border:0;background:transparent;color:var(--muted);cursor:pointer;transition:.18s}
+  .tabs button.sel{background:linear-gradient(180deg,#1c2228,#12161a);color:var(--amg-2);box-shadow:inset 0 0 0 1px var(--line)}
+
+  .hero{position:relative;display:grid;place-items:center;margin:2px 0 14px}
+  .tach{width:min(72vw,280px);aspect-ratio:1;position:relative}
+  .tach canvas{width:100%;height:100%;display:block}
+  .center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;cursor:pointer}
+  .speed{font-family:var(--display);font-weight:700;font-size:4.5rem;line-height:.84;font-variant-numeric:tabular-nums;text-shadow:0 0 30px #00d6ff30}
+  .speed small{font-size:.78rem;color:var(--muted);letter-spacing:.24em;font-weight:600}
+  .sub{font-family:var(--display);font-weight:700;color:var(--amg-2);letter-spacing:.08em;font-size:1rem;margin-top:3px}
+  .sub2{font-size:.62rem;color:var(--muted);letter-spacing:.16em;text-transform:uppercase;margin-top:1px}
+
+  .grow{display:flex;gap:8px;margin-bottom:12px}
+  .gcell{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;backdrop-filter:blur(8px)}
+  .gcell .k{font-size:.54rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+  .gcell .v{font-family:var(--display);font-weight:700;font-size:1.3rem;font-variant-numeric:tabular-nums}
+
+  .tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:560px){.tgrid{grid-template-columns:repeat(2,1fr)}}
+  .tcell{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:13px;backdrop-filter:blur(8px);position:relative;overflow:hidden}
+  .tcell.live{border-color:var(--amber)}
+  .tcell .k{font-size:.56rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .tcell .v{font-family:var(--display);font-weight:700;font-size:1.9rem;line-height:1;margin-top:8px;font-variant-numeric:tabular-nums}
+  .tcell .v u{font-size:.72rem;color:var(--muted);text-decoration:none;margin-left:2px}
+  .tcell .best{font-size:.6rem;color:var(--amg-2);letter-spacing:.08em;margin-top:6px;font-family:var(--display);font-weight:700}
+
+  .map{width:100%;height:340px;background:#04060a;border:1px solid var(--line);border-radius:16px;display:block}
+  .mapwrap{position:relative;margin-bottom:12px}
+  .mapov{position:absolute;left:12px;top:12px;background:#04060acc;border:1px solid var(--line);border-radius:12px;padding:9px 12px;backdrop-filter:blur(8px)}
+  .mapov .s{font-family:var(--display);font-weight:700;font-size:2rem;line-height:.9;font-variant-numeric:tabular-nums}
+  .mapov .s u{font-size:.62rem;color:var(--muted);text-decoration:none;letter-spacing:.14em}
+  .mapov .h{font-size:.6rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-top:3px}
+  .maptag{position:absolute;right:12px;top:12px;font-size:.56rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);
+    background:#04060acc;border:1px solid var(--line);border-radius:999px;padding:6px 10px;backdrop-filter:blur(8px)}
+  .mapov,.maptag{z-index:1000}
+  #lmap{width:100%;height:340px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .leaflet-container{background:#04060a;font-family:var(--body)}
+  .carrot{width:24px;height:24px;position:relative;transition:transform .2s}
+  .carrot .d{position:absolute;inset:5px;border-radius:50%;background:#00d6ff;box-shadow:0 0 0 4px #00d6ff33,0 0 14px #00d6ff;border:2px solid #04060a}
+  .carrot .arr{position:absolute;top:-6px;left:50%;margin-left:-5px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid #00d6ff;filter:drop-shadow(0 0 4px #00d6ff)}
+
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:620px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .tile{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:13px 13px 11px;min-width:0;backdrop-filter:blur(8px)}
+  .tile.hl{border-color:var(--amg);box-shadow:0 0 0 1px var(--amg) inset}
+  .tile .k{font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+  .tile .v{font-family:var(--display);font-weight:700;font-size:1.78rem;line-height:1;margin-top:7px;font-variant-numeric:tabular-nums}
+  .tile .v u{font-size:.72rem;color:var(--muted);text-decoration:none;margin-left:3px}
+  .bar{height:5px;border-radius:3px;background:var(--line);margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,var(--amg),var(--amg-2))}
+  .bar.warn i{background:linear-gradient(90deg,var(--amber),var(--red))}
+  .bar.ok i{background:linear-gradient(90deg,var(--green),var(--amg-2))}
+
+  .graph{width:100%;height:90px;margin-top:14px;background:#04060899;border:1px solid var(--line);border-radius:12px;display:block}
+  .glegend{display:flex;gap:14px;margin-top:6px;font-size:.56rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .glegend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  .chip{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 13px;font-size:.68rem;letter-spacing:.05em;color:var(--muted);backdrop-filter:blur(8px)}
+  .chip b{color:var(--fg);font-weight:600;font-family:var(--display)}
+  .linkbtn{font-family:var(--display);font-weight:700;letter-spacing:.09em;text-transform:uppercase;font-size:.74rem;padding:11px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--amg-2);cursor:pointer;backdrop-filter:blur(8px);white-space:nowrap}
+  .log{margin-top:14px;background:#04060899;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-family:ui-monospace,monospace;font-size:.64rem;color:var(--muted);max-height:104px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .note{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:12px;padding:12px 14px;font-size:.76rem;color:var(--muted);line-height:1.5;backdrop-filter:blur(8px)}
+  .note b{color:var(--fg)}
+  footer{text-align:center;color:var(--muted);font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;margin-top:22px}
+
+  /* Trips overlay */
+  #tripsView{position:fixed;inset:0;z-index:50;overflow:auto;background:radial-gradient(135% 95% at 50% -18%, #16232d 0%, #0a0e12 52%, var(--bg) 100%) fixed;
+    padding:18px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px));}
+  .trips-head{display:flex;align-items:center;gap:12px;margin:4px 0 16px}
+  .trips-head h2{font-family:var(--display);letter-spacing:.12em;text-transform:uppercase;margin:0;font-size:1.15rem}
+  .tcard{display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;cursor:pointer;backdrop-filter:blur(8px)}
+  .tmap{width:100%;height:280px;background:#040608;border:1px solid var(--line);border-radius:14px;display:block;margin-bottom:6px}
+  .tstats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
+  .tstat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px;backdrop-filter:blur(8px)}
+  .tstat .k{font-size:.54rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+  .tstat .v{font-family:var(--display);font-weight:700;font-size:1.32rem;margin-top:4px;font-variant-numeric:tabular-nums}
+  .mlegend{display:flex;gap:12px;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;flex-wrap:wrap}
+  .mlegend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .stop{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:.82rem}
+  .stop b{font-family:var(--display);font-weight:700}
+  .badgeex{font-size:.5rem;letter-spacing:.2em;background:var(--amber);color:#1a1205;padding:2px 6px;border-radius:5px;font-weight:700;vertical-align:middle}
+  [hidden]{display:none!important}
+</style>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Rajdhani:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<div class="wrap">
+  <div class="top">
+    <div class="badge"><div class="ring">A</div><div><h1>AMG Telemetry</h1><span>W177 · A45 S · M139</span></div></div>
+    <div class="conn" id="conn"><span class="dot" id="connDot"></span><span id="connText">Demo</span></div>
+  </div>
+
+  <div class="carhero" id="carhero">
+    <svg class="carsvg" viewBox="0 0 800 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d3742"/><stop offset=".45" stop-color="#121820"/><stop offset="1" stop-color="#090d11"/></linearGradient>
+        <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e2a35"/><stop offset="1" stop-color="#06121a"/></linearGradient>
+        <radialGradient id="uglow" cx="50%" cy="58%" r="60%"><stop offset="0" stop-color="#00d6ff" stop-opacity=".5"/><stop offset="1" stop-color="#00d6ff" stop-opacity="0"/></radialGradient>
+        <radialGradient id="rim" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#3b4550"/><stop offset=".7" stop-color="#1a2028"/><stop offset="1" stop-color="#0b1015"/></radialGradient>
+        <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00a6c7" stop-opacity="0"/><stop offset=".5" stop-color="#00d6ff" stop-opacity=".9"/><stop offset="1" stop-color="#00a6c7" stop-opacity="0"/></linearGradient>
+      </defs>
+      <ellipse cx="400" cy="236" rx="330" ry="32" fill="url(#uglow)"/>
+      <path d="M60,196 C58,178 64,170 86,164 L180,150 C210,146 236,146 262,146 L300,120 L430,96 L560,98 C600,100 622,108 648,128 L700,158 C716,168 724,180 724,196 L690,198 L96,198 Z" fill="url(#body)"/>
+      <path d="M556,96 C560,84 582,82 612,82 L648,84 C655,84 653,97 644,99 L600,101 L560,103 Z" fill="url(#body)"/>
+      <path d="M312,122 L338,104 L470,96 L556,100 C568,104 560,122 540,133 L330,140 Z" fill="url(#glass)"/>
+      <path d="M430,100 L430,138" stroke="#090d11" stroke-width="7"/>
+      <path d="M100,185 L688,185" stroke="url(#edge)" stroke-width="2.5" fill="none"/>
+      <g><circle cx="196" cy="196" r="46" fill="#05080b"/><circle cx="196" cy="196" r="30" fill="url(#rim)"/><circle cx="196" cy="196" r="30" fill="none" stroke="#00d6ff" stroke-opacity=".35" stroke-width="2"/>
+      <circle cx="604" cy="196" r="46" fill="#05080b"/><circle cx="604" cy="196" r="30" fill="url(#rim)"/><circle cx="604" cy="196" r="30" fill="none" stroke="#00d6ff" stroke-opacity=".35" stroke-width="2"/></g>
+    </svg>
+    <img id="carPhoto" alt="" hidden>
+    <button class="carset" id="btnCarPhoto">Use my photo</button>
+    <input id="carFile" type="file" accept="image/*" hidden>
+  </div>
+
+  <div class="srcbar" id="srcbar">
+    <button data-src="demo" class="on">Demo</button>
+    <button data-src="gps">Phone GPS</button>
+    <button data-src="obd">OBD · BLE</button>
+  </div>
+  <div class="tabs" id="tabs">
+    <button data-tab="race" class="sel">Race</button>
+    <button data-tab="every">Everyday</button>
+    <button data-tab="trips">Trip log</button>
+  </div>
+
+  <!-- RACE -->
+  <div id="raceView">
+    <div class="hero"><div class="tach"><canvas id="tach"></canvas>
+      <div class="center" id="center"><div class="speed"><span id="speed">0</span><br><small id="spdUnit">MPH</small></div>
+        <div class="sub"><span id="rpm">—</span></div><div class="sub2">RPM · GEAR <span id="gear">N</span></div></div>
+    </div></div>
+    <div class="grow">
+      <div class="gcell"><div class="k">Lateral G</div><div class="v" id="gLat">0.00</div></div>
+      <div class="gcell"><div class="k">Long. G</div><div class="v" id="gLon">0.00</div></div>
+      <div class="gcell"><div class="k">Total G</div><div class="v" id="gTot">0.00</div></div>
+    </div>
+    <div class="tgrid">
+      <div class="tcell" id="c_0100"><div class="k">0–100 km/h</div><div class="v"><span id="t_0100">—</span><u>s</u></div><div class="best">best <span id="b_0100">—</span></div></div>
+      <div class="tcell" id="c_060"><div class="k">0–60 mph</div><div class="v"><span id="t_060">—</span><u>s</u></div><div class="best">best <span id="b_060">—</span></div></div>
+      <div class="tcell" id="c_0100m"><div class="k">0–100 mph</div><div class="v"><span id="t_0100m">—</span><u>s</u></div><div class="best">best <span id="b_0100m">—</span></div></div>
+      <div class="tcell" id="c_100200"><div class="k">100–200 km/h</div><div class="v"><span id="t_100200">—</span><u>s</u></div><div class="best">best <span id="b_100200">—</span></div></div>
+      <div class="tcell" id="c_brake"><div class="k">100–0 brake</div><div class="v"><span id="t_brake">—</span><u>s</u></div><div class="best">best <span id="b_brake">—</span></div></div>
+      <div class="tcell"><div class="k">Peak this run</div><div class="v"><span id="peakS">0</span><u id="peakU">mph</u></div><div class="best">boost <span id="peakB">0.0</span> bar</div></div>
+    </div>
+    <canvas id="graph" class="graph" height="90"></canvas>
+    <div class="glegend"><span><i style="background:#00d6ff"></i>Speed</span><span><i style="background:#ffb23e"></i>Boost</span><span style="margin-left:auto">Last 60s · tap a timer to reset best</span></div>
+  </div>
+
+  <!-- EVERYDAY -->
+  <div id="everyView" hidden>
+    <div class="mapwrap">
+      <div id="lmap" class="map" hidden></div>
+      <canvas id="map" class="map" height="340"></canvas>
+      <div class="mapov"><div class="s"><span id="mSpeed">0</span><u id="mUnit">MPH</u></div><div class="h"><span id="mHead">—</span></div></div>
+      <div class="maptag" id="mTag">Live GPS</div>
+    </div>
+    <div class="grid">
+      <div class="tile hl"><div class="k">Range left</div><div class="v"><span id="range">—</span><u id="rangeU">mi</u></div><div class="bar ok"><i id="fuelBar"></i></div></div>
+      <div class="tile"><div class="k">Fuel</div><div class="v"><span id="fuel">—</span><u>%</u></div><div class="bar ok"><i id="fuelBar2"></i></div></div>
+      <div class="tile"><div class="k">Economy</div><div class="v"><span id="econ">—</span><u id="econU">mpg</u></div><div class="bar"><i id="econBar"></i></div></div>
+      <div class="tile"><div class="k">Battery</div><div class="v"><span id="bat">—</span><u>V</u></div><div class="bar"><i id="batBar"></i></div></div>
+      <div class="tile"><div class="k">Boost</div><div class="v"><span id="boost">—</span><u>bar</u></div><div class="bar"><i id="boostBar"></i></div></div>
+      <div class="tile"><div class="k">Coolant</div><div class="v"><span id="cool">—</span><u>°C</u></div><div class="bar"><i id="coolBar"></i></div></div>
+      <div class="tile"><div class="k">Oil Temp</div><div class="v"><span id="oil">—</span><u>°C</u></div><div class="bar"><i id="oilBar"></i></div></div>
+      <div class="tile"><div class="k">Intake Air</div><div class="v"><span id="iat">—</span><u>°C</u></div><div class="bar"><i id="iatBar"></i></div></div>
+      <div class="tile"><div class="k">Throttle</div><div class="v"><span id="thr">—</span><u>%</u></div><div class="bar"><i id="thrBar"></i></div></div>
+      <div class="tile"><div class="k">Engine Load</div><div class="v"><span id="load">—</span><u>%</u></div><div class="bar"><i id="loadBar"></i></div></div>
+      <div class="tile"><div class="k">Odometer trip</div><div class="v"><span id="odo">0.0</span><u id="odoU">mi</u></div><div class="bar"><i id="odoBar" style="width:100%"></i></div></div>
+      <div class="tile"><div class="k">Fault codes</div><div class="v" style="font-size:1.2rem"><span id="dtc">—</span></div><div class="best" style="color:var(--muted)" id="dtcHint">read in OBD</div></div>
+    </div>
+    <div class="cta" style="display:flex;gap:9px;margin-top:12px">
+      <button class="linkbtn" id="btnDtc" style="flex:1;text-align:center">Read fault codes</button>
+      <button class="linkbtn" id="btnTank" style="flex:1;text-align:center">Tank: <span id="tankL">51</span> L</button>
+    </div>
+  </div>
+
+  <div class="status" style="display:flex;gap:8px;margin:14px 0 10px;flex-wrap:wrap">
+    <div class="chip" id="cRec"><span class="dot" id="recDot"></span>Trip <b id="recState">idle</b></div>
+    <div class="chip">Link <b id="protoLbl">—</b></div>
+    <div class="chip">Rate <b id="recHz">—</b></div>
+  </div>
+  <div class="cta" style="display:flex;gap:9px">
+    <button class="linkbtn" id="btnRec" style="flex:1;text-align:center">Start recording</button>
+    <button class="linkbtn" id="btnExport" style="flex:1;text-align:center" disabled>Export CSV</button>
+  </div>
+
+  <div class="log" id="log">Ready. Demo is running so you can see every screen. On your phone, turn on Phone GPS (map + speed) and OBD · BLE (engine) together.</div>
+  <div class="note"><b>Phone GPS</b> drives the live map, speed, g‑force and trips with no hardware. <b>OBD · BLE</b> adds boost, coolant, oil, battery, fuel and range from a Bluetooth LE adapter — run both at once. Inside Claude's preview only <b>Demo</b> works (sensors are blocked there).</div>
+  <footer>Local · Private · 60fps · gzip trips · your data stays on your phone</footer>
+
+  <!-- TRIPS -->
+  <div id="tripsView" hidden>
+    <div class="trips-head"><button class="linkbtn" id="tripsBack">‹ Back</button><h2>Trip log</h2></div>
+    <div id="tripsList"></div>
+    <div id="tripDetail" hidden></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id)};
+  function log(m){var l=$('log');l.textContent=(new Date().toLocaleTimeString()+'  '+m+'\n')+l.textContent;}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+  function fmt(v,d){return (v==null||isNaN(v))?'—':(d?(+v).toFixed(d):Math.round(v));}
+  var KMH2MPH=0.621371;
+
+  var S={speed:null,rpm:null,boost:null,cool:null,oil:null,thr:null,iat:null,bat:null,load:null,
+         fuelPct:null,maf:null,econ:null,rangeKm:null,gLat:null,gLon:null,gTot:null,head:null,alt:null,acc:null,
+         lat:null,lon:null,dtc:null,engine:null,mph:true,tankL:51};
+  var D={speed:0,rpm:800,boost:0,cool:0,oil:0,thr:0,iat:0,bat:0,load:0,fuelPct:0,econ:0,gLat:0,gLon:0,gTot:0,lat:0,lon:0,head:0};
+  var LERP={speed:.22,rpm:.26,boost:.2,thr:.3,load:.18,cool:.08,oil:.08,iat:.08,bat:.12,fuelPct:.05,econ:.05,gLat:.3,gLon:.3,gTot:.3,lat:.16,lon:.16,head:.2};
+  var baro=100, tab='race';
+  try{S.mph=localStorage.getItem('amg_mph')!=='0';}catch(e){}
+  try{var tk=+localStorage.getItem('amg_tank');if(tk)S.tankL=tk;}catch(e){}
+
+  // ---------- helpers ----------
+  function setV(id,v,d){var e=$(id);if(e)e.textContent=fmt(v,d);}
+  function setBar(id,v,max){var e=$(id);if(e)e.style.width=(v==null?0:clamp(v/max*100,0,100))+'%';}
+  function uSpdVal(k){return k==null?null:(S.mph?k*KMH2MPH:k);}
+
+  // ============ 60fps RENDER ============
+  var tc=$('tach'),tctx=tc.getContext('2d'),DPR=Math.min(2,window.devicePixelRatio||1),frameN=0;
+  function sizeTach(){var r=tc.getBoundingClientRect();tc.width=(r.width||280)*DPR;tc.height=(r.width||280)*DPR;}
+  var mapC=$('map'),mapCtx=mapC.getContext('2d');
+  function sizeMap(){var r=mapC.getBoundingClientRect();mapC.width=(r.width||320)*DPR;mapC.height=340*DPR;}
+  function frame(){
+    for(var k in LERP){if(S[k]!=null&&typeof S[k]==='number')D[k]+=(S[k]-D[k])*LERP[k];}
+    updateTimers();
+    frameN++;
+    if(tab==='race'){paintTach();if(frameN%2===0)paintRaceText();if(frameN%3===0)drawGraph();}
+    else if(tab==='every'){if(!(useTiles&&lmapReady))paintMap();if(frameN%2===0)paintEveryText();}
+    requestAnimationFrame(frame);
+  }
+  function gearFor(kmh){var s=kmh||0;if(s<2)return'N';if(s<25)return'1';if(s<45)return'2';if(s<75)return'3';if(s<110)return'4';if(s<150)return'5';if(s<190)return'6';return'7';}
+
+  function paintRaceText(){
+    $('spdUnit').textContent=S.mph?'MPH':'KM/H';
+    setV('speed',uSpdVal(D.speed));setV('rpm',D.rpm);$('gear').textContent=S.speed==null?'N':gearFor(S.speed);
+    setV('gLat',D.gLat,2);setV('gLon',D.gLon,2);setV('gTot',D.gTot,2);
+    $('peakU').textContent=S.mph?'mph':'kmh';setV('peakS',uSpdVal(run.peakS));setV('peakB',run.peakB,1);
+  }
+  function paintTach(){
+    var w=tc.width,h=tc.height,cx=w/2,cy=h/2,r=w*0.4,st=Math.PI*0.75,en=Math.PI*2.25,sp=en-st;
+    tctx.clearRect(0,0,w,h);tctx.lineCap='round';tctx.lineWidth=w*0.045;
+    tctx.strokeStyle='#20262d';tctx.beginPath();tctx.arc(cx,cy,r,st,en);tctx.stroke();
+    var val=clamp((D.rpm-800)/(7200-800),0,1);
+    var g=tctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#00a6c7');g.addColorStop(.65,'#00d6ff');g.addColorStop(1,'#ff3b47');
+    tctx.strokeStyle=g;tctx.shadowColor='#00d6ff';tctx.shadowBlur=w*0.03*val;
+    tctx.beginPath();tctx.arc(cx,cy,r,st,st+sp*val);tctx.stroke();tctx.shadowBlur=0;
+    tctx.strokeStyle='#ff3b4766';tctx.beginPath();tctx.arc(cx,cy,r,st+sp*0.86,en);tctx.stroke();
+    tctx.strokeStyle='#39414a';tctx.lineWidth=Math.max(1,w*0.004);
+    for(var i=0;i<=10;i++){var a=st+sp*i/10;tctx.beginPath();tctx.moveTo(cx+Math.cos(a)*r*0.86,cy+Math.sin(a)*r*0.86);tctx.lineTo(cx+Math.cos(a)*r*0.95,cy+Math.sin(a)*r*0.95);tctx.stroke();}
+  }
+  function paintEveryText(){
+    var rangeMi=S.rangeKm==null?null:(S.mph?S.rangeKm*KMH2MPH:S.rangeKm);
+    $('rangeU').textContent=S.mph?'mi':'km';setV('range',rangeMi);
+    setV('fuel',S.fuelPct);setBar('fuelBar',S.fuelPct,100);setBar('fuelBar2',S.fuelPct,100);
+    $('econU').textContent=S.mph?'mpg':'L/100';
+    var econShow=S.econ==null?null:(S.mph?235.215/S.econ:S.econ);setV('econ',econShow,1);setBar('econBar',S.econ==null?0:(20-S.econ),16);
+    setV('bat',D.bat,1);setBar('batBar',S.bat==null?null:(S.bat-10),5);
+    setV('boost',D.boost,1);setBar('boostBar',D.boost,2.2);$('boostBar').parentElement.classList.toggle('warn',D.boost>1.8);
+    setV('cool',S.cool);setBar('coolBar',S.cool,120);setV('oil',S.oil);setBar('oilBar',S.oil,140);
+    setV('iat',S.iat);setBar('iatBar',S.iat,80);setV('thr',D.thr);setBar('thrBar',D.thr,100);
+    setV('load',D.load);setBar('loadBar',D.load,100);
+    $('odoU').textContent=S.mph?'mi':'km';$('odo').textContent=(S.mph?trip.dist*KMH2MPH:trip.dist).toFixed(1);
+    $('mUnit').textContent=S.mph?'MPH':'KMH';setV('mSpeed',uSpdVal(D.speed));
+    $('mHead').textContent=S.head==null?'GPS: waiting':compass(S.head)+' · '+Math.round(S.head)+'°';
+    $('dtc').textContent=S.dtc==null?'—':(S.dtc.length?S.dtc.join(' '):'None');
+    $('tankL').textContent=S.tankL;
+  }
+  function compass(h){var d=['N','NE','E','SE','S','SW','W','NW'];return d[Math.round(((h||0)%360)/45)%8];}
+
+  // ============ LIVE MAP (self-contained, follows the car) ============
+  var mapBuf=[];
+  function pushMap(lat,lon,spd,hd){if(lat==null||lon==null)return;
+    if(!mapBuf.length){D.lat=lat;D.lon=lon;}
+    mapBuf.push({lat:lat,lon:lon,spd:spd||0});if(mapBuf.length>700)mapBuf.shift();}
+  function spdColor(k){var t=clamp(k/160,0,1),s=[[0,[0,110,200]],[.33,[0,214,255]],[.66,[255,178,62]],[1,[255,59,71]]];
+    for(var i=1;i<s.length;i++){if(t<=s[i][0]){var a=s[i-1],b=s[i],f=(t-a[0])/(b[0]-a[0]);return 'rgb('+a[1].map(function(v,j){return Math.round(v+(b[1][j]-v)*f);}).join(',')+')';}}return 'rgb(255,59,71)';}
+  function paintMap(){
+    var w=mapC.width,h=mapC.height;mapCtx.clearRect(0,0,w,h);
+    mapCtx.fillStyle='#070b0f';mapCtx.fillRect(0,0,w,h);
+    mapCtx.strokeStyle='#121820';mapCtx.lineWidth=1*DPR;
+    for(var gx=0;gx<w;gx+=46*DPR){mapCtx.beginPath();mapCtx.moveTo(gx,0);mapCtx.lineTo(gx,h);mapCtx.stroke();}
+    for(var gy=0;gy<h;gy+=46*DPR){mapCtx.beginPath();mapCtx.moveTo(0,gy);mapCtx.lineTo(w,gy);mapCtx.stroke();}
+    if(mapBuf.length<1){mapCtx.fillStyle='#848b94';mapCtx.font=(13*DPR)+'px system-ui';mapCtx.textAlign='center';
+      mapCtx.fillText('Waiting for GPS fix…',w/2,h/2);return;}
+    var mpp=0.9,lat0=D.lat,lon0=D.lon,kx=Math.cos(lat0*Math.PI/180);
+    function X(lo){return w/2+(lo-lon0)*111320*kx/mpp*DPR;}
+    function Y(la){return h/2-(la-lat0)*110540/mpp*DPR;}
+    mapCtx.lineWidth=4*DPR;mapCtx.lineJoin='round';mapCtx.lineCap='round';
+    for(var i=1;i<mapBuf.length;i++){mapCtx.strokeStyle=spdColor(mapBuf[i].spd);mapCtx.beginPath();
+      mapCtx.moveTo(X(mapBuf[i-1].lon),Y(mapBuf[i-1].lat));mapCtx.lineTo(X(mapBuf[i].lon),Y(mapBuf[i].lat));mapCtx.stroke();}
+    // car dot (center) with heading
+    var hd=(D.head||0)*Math.PI/180;mapCtx.save();mapCtx.translate(w/2,h/2);mapCtx.rotate(hd);
+    mapCtx.fillStyle='#00d6ff';mapCtx.shadowColor='#00d6ff';mapCtx.shadowBlur=14*DPR;
+    mapCtx.beginPath();mapCtx.moveTo(0,-13*DPR);mapCtx.lineTo(9*DPR,11*DPR);mapCtx.lineTo(0,6*DPR);mapCtx.lineTo(-9*DPR,11*DPR);mapCtx.closePath();mapCtx.fill();
+    mapCtx.restore();mapCtx.shadowBlur=0;
+    // scale bar (100 m)
+    var px100=100/mpp*DPR;mapCtx.strokeStyle='#848b94';mapCtx.lineWidth=2*DPR;
+    mapCtx.beginPath();mapCtx.moveTo(w-px100-14*DPR,h-16*DPR);mapCtx.lineTo(w-14*DPR,h-16*DPR);mapCtx.stroke();
+    mapCtx.fillStyle='#848b94';mapCtx.font=(10*DPR)+'px system-ui';mapCtx.textAlign='right';mapCtx.fillText('100 m',w-14*DPR,h-22*DPR);
+  }
+  // ---------- real street tiles (Leaflet/CARTO) where the network allows; canvas fallback in sandbox ----------
+  var useTiles=false,lmap=null,lmapReady=false,trailLine=null,carMarker=null,lmapTimer=null,carIcon=null;
+  var TILES='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  (function probeTiles(){var im=new Image();im.onload=function(){useTiles=true;$('mTag').textContent='Street map';log('Street map tiles available.');if(tab==='every')initLeaflet();};im.onerror=function(){useTiles=false;log('Street tiles unreachable — using built-in map.');};im.src='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/5/10/15?'+Date.now();})();
+  function initLeaflet(){if(lmap||!window.L)return;
+    $('map').hidden=true;$('lmap').hidden=false;
+    carIcon=L.divIcon({className:'carico',html:'<div class="carrot" id="carrot"><div class="arr"></div><div class="d"></div></div>',iconSize:[24,24],iconAnchor:[12,12]});
+    lmap=L.map('lmap',{zoomControl:false,attributionControl:true,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false,tap:false});
+    L.tileLayer(TILES,{maxZoom:16,attribution:'Tiles © Esri'}).addTo(lmap);
+    trailLine=L.polyline([],{color:'#00d6ff',weight:4,opacity:.85,lineJoin:'round'}).addTo(lmap);
+    lmap.setView([S.lat||51.5100,S.lon||-0.1300],15);lmapReady=true;
+    setTimeout(function(){if(lmap)lmap.invalidateSize();},60);
+    if(!lmapTimer)lmapTimer=setInterval(function(){if(tab==='every'&&lmapReady)updateLeaflet();},150);}
+  function updateLeaflet(){if(!lmap||S.lat==null)return;var ll=[S.lat,S.lon];
+    if(!carMarker)carMarker=L.marker(ll,{icon:carIcon,interactive:false}).addTo(lmap);
+    carMarker.setLatLng(ll);trailLine.addLatLng(ll);
+    var pts=trailLine.getLatLngs();if(pts.length>700)trailLine.setLatLngs(pts.slice(-700));
+    var el=document.getElementById('carrot');if(el&&S.head!=null)el.style.transform='rotate('+S.head+'deg)';
+    lmap.panTo(ll,{animate:true,duration:0.25,noMoveStart:true});}
+
+  // ============ RACE TIMERS ============
+  var run={peakS:0,peakB:0};
+  function RT(lo,hi){return {lo:lo,hi:hi,armed:false,t0:0,last:null,best:loadBest(lo+'_'+hi),id:lo+'_'+hi};}
+  function loadBest(k){try{var v=localStorage.getItem('amg_best_'+k);return v?+v:null;}catch(e){return null;}}
+  function saveBest(k,v){try{localStorage.setItem('amg_best_'+k,v);}catch(e){}}
+  var timers={a:RT(0,100),b:RT(0,96.56),c:RT(0,160.9),d:RT(100,200)};
+  var brake={armed:false,t0:0,last:null,best:loadBest('brake')};
+  function updTimer(rt,v,now){
+    if(v<=rt.lo+0.4){rt.armed=true;rt.t0=now;}
+    else if(rt.armed&&v>=rt.hi){rt.last=(now-rt.t0)/1000;if(rt.best==null||rt.last<rt.best){rt.best=rt.last;saveBest(rt.id,rt.best);}rt.armed=false;}
+  }
+  function updateTimers(){
+    var v=S.speed;if(v==null)return;var now=performance.now();
+    updTimer(timers.a,v,now);updTimer(timers.b,v,now);updTimer(timers.c,v,now);updTimer(timers.d,v,now);
+    if(v>=100){brake.armed=true;brake.t0=now;}else if(brake.armed&&v<=2){brake.last=(now-brake.t0)/1000;if(brake.best==null||brake.last<brake.best){brake.best=brake.last;saveBest('brake',brake.best);}brake.armed=false;}
+    if(v>run.peakS)run.peakS=v;if(S.boost!=null&&S.boost>run.peakB)run.peakB=S.boost;
+    if(v<2&&run.peakS>0&&now-(run.resetAt||0)>4000){run.peakS=0;run.peakB=0;run.resetAt=now;}
+    if(tab==='race'&&frameN%4===0){
+      paintTimer('0100',timers.a);paintTimer('060',timers.b);paintTimer('0100m',timers.c);paintTimer('100200',timers.d);
+      setV('t_brake',brake.last,2);setV('b_brake',brake.best,2);$('c_brake').classList.toggle('live',brake.armed);
+    }
+  }
+  function paintTimer(id,rt){setV('t_'+id,rt.last,2);setV('b_'+id,rt.best,2);$('c_'+id).classList.toggle('live',rt.armed&&S.speed>rt.lo+1);}
+  // tap a timer to reset its best
+  ['c_0100','c_060','c_0100m','c_100200','c_brake'].forEach(function(id){var map={c_0100:timers.a,c_060:timers.b,c_0100m:timers.c,c_100200:timers.d};
+    $(id).addEventListener('click',function(){if(id==='c_brake'){brake.best=null;saveBest('brake','');}else{var rt=map[id];rt.best=null;saveBest(rt.id,'');}log('Best reset.');});});
+
+  // ============ GRAPH ============
+  var gc=$('graph'),hist={a:[],b:[]},lastHist=0;
+  function sizeGraph(){gc.width=(gc.offsetWidth||320);gc.height=90;}
+  function pushHist(){var n=Date.now();if(n-lastHist<400)return;lastHist=n;hist.a.push(S.speed||0);hist.b.push(S.boost||0);if(hist.a.length>150){hist.a.shift();hist.b.shift();}}
+  function drawGraph(){pushHist();var ctx=gc.getContext('2d'),w=gc.width,h=gc.height;ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle='#161b20';ctx.lineWidth=1;for(var g=1;g<4;g++){var y=h*g/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+    gline(ctx,hist.a,200,w,h,'#00d6ff');gline(ctx,hist.b,2.2,w,h,'#ffb23e');}
+  function gline(ctx,arr,max,w,h,col){if(arr.length<2)return;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.lineJoin='round';ctx.beginPath();
+    for(var i=0;i<arr.length;i++){var x=w*i/149,y=h-clamp(arr[i]/max,0,1)*(h-6)-3;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();}
+
+  // ============ FUEL RANGE ============
+  function updFuel(){
+    if(S.maf!=null&&S.speed>15){var lph=S.maf*3600/14.7/737;var l100=lph/(S.speed)*100;S.econ=S.econ==null?l100:S.econ+(clamp(l100,3,25)-S.econ)*0.02;}
+    else if(S.econ==null&&S.fuelPct!=null)S.econ=9.0;
+    if(S.fuelPct!=null&&S.econ){var remL=S.fuelPct/100*S.tankL;S.rangeKm=remL/(S.econ/100);}
+  }
+
+  // ============ haversine + trip distance ============
+  function haversine(a,c){var R=6371000,dLat=(c.latitude-a.latitude)*Math.PI/180,dLon=(c.longitude-a.longitude)*Math.PI/180,
+    la1=a.latitude*Math.PI/180,la2=c.latitude*Math.PI/180,x=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)*Math.sin(dLon/2);return 2*R*Math.asin(Math.sqrt(x));}
+  var trip={dist:0,last:0};
+  function addDist(){var n=Date.now();if(trip.last){var dt=(n-trip.last)/1000;if(dt>0&&dt<2&&S.speed!=null)trip.dist+=(S.speed/3600)*dt;}trip.last=n;}
+
+  // ============ RECORDER ============
+  var rec={on:false,rows:[],t0:0,timer:null},FIELDS=['t','speed_kmh','rpm','boost_bar','coolant_c','oil_c','throttle_pct','iat_c','battery_v','load_pct','fuel_pct','g_total','g_lat','g_lon','heading','lat','lon'];
+  function recTick(){if(!rec.on)return;rec.rows.push([((Date.now()-rec.t0)/1000).toFixed(2),S.speed,S.rpm,S.boost,S.cool,S.oil,S.thr,S.iat,S.bat,S.load,S.fuelPct,S.gTot,S.gLat,S.gLon,S.head,S.lat,S.lon]);
+    $('recState').textContent=rec.rows.length+' pts';}
+  function startRec(){rec.on=true;rec.rows=[];rec.t0=Date.now();$('recDot').className='dot g';$('recState').textContent='rec';$('btnRec').textContent='Stop recording';$('btnExport').disabled=true;rec.timer=setInterval(recTick,200);log('Recording started.');}
+  function stopRec(){rec.on=false;clearInterval(rec.timer);$('recDot').className='dot';$('recState').textContent='saved '+rec.rows.length;$('btnRec').textContent='Start recording';$('btnExport').disabled=rec.rows.length===0;log('Recording stopped — '+rec.rows.length+' samples.');}
+  function exportCSV(){if(!rec.rows.length)return;var csv=FIELDS.join(',')+'\n'+rec.rows.map(function(r){return r.map(function(x){return x==null?'':x;}).join(',');}).join('\n');
+    var b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='amg-'+Date.now()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},1000);log('Exported CSV.');}
+  $('btnRec').addEventListener('click',function(){rec.on?stopRec():startRec();});$('btnExport').addEventListener('click',exportCSV);
+
+  // ============ SOURCES (can run together) ============
+  var src={demo:true,gps:false,obd:false};
+  function connStatus(){var on=[];if(src.obd)on.push('OBD');if(src.gps)on.push('GPS');if(src.demo)on.push('Demo');
+    $('connText').textContent=on.join(' + ')||'Off';$('connDot').className='dot '+(src.obd&&bleAlive?'g':(src.gps&&gpsFix?'g':(src.demo?'c':'')));
+    Array.prototype.forEach.call($('srcbar').children,function(b){b.classList.toggle('on',src[b.dataset.src]);});}
+
+  // DEMO: drives everything incl. a moving lap for the map
+  var demoTimer=null,demoAng=0;
+  function demoStep(){
+    var rev=Math.sin(Date.now()/5200)>0.1;
+    var tgt=rev?Math.min(195,(S.speed||0)+8):Math.max(0,(S.speed||0)-5);
+    S.speed=(S.speed||0)+(tgt-(S.speed||0))*0.1;
+    S.thr=rev?clamp(60+Math.sin(Date.now()/800)*35,0,100):Math.max(0,(S.thr||0)-6);
+    S.rpm=rev?clamp(2200+S.thr*45+Math.sin(Date.now()/500)*300,820,7100):820+S.speed*7;
+    S.boost=rev?clamp(S.rpm/7100*2.0,0,2.0):Math.max(0,(S.boost||0)-0.05);
+    S.load=clamp(S.thr*0.9+10,0,100);S.cool=89+Math.sin(Date.now()/4000)*2;S.oil=96+Math.sin(Date.now()/5000)*3;
+    S.iat=22+Math.sin(Date.now()/9000)*2;S.bat=14.0+Math.sin(Date.now()/3000)*0.2;S.maf=5+S.thr*0.9;
+    S.fuelPct=(S.fuelPct==null?68:Math.max(4,S.fuelPct-0.0009));
+    S.gLat=Math.sin(Date.now()/1400)*0.6;S.gLon=(S.thr-40)/100;S.gTot=Math.abs(S.gLat)+Math.abs(S.gLon)*0.6+0.05;
+    demoAng+=0.0016+S.speed*0.00002;S.lat=51.5100+0.0045*Math.sin(demoAng);S.lon=-0.1300+0.0070*Math.cos(demoAng);
+    S.head=(Math.atan2(Math.cos(demoAng),-Math.sin(demoAng))*180/Math.PI+360)%360;S.alt=120;S.engine=1;
+    pushMap(S.lat,S.lon,S.speed);addDist();updFuel();
+  }
+  function startDemo(){src={demo:true,gps:false,obd:false};stopGPS(true);stopOBD(true);mapBuf=[];
+    $('protoLbl').textContent='Simulated';$('mTag').textContent='Demo lap';demoTimer=setInterval(demoStep,33);connStatus();log('Demo running — all screens live with simulated data.');}
+  function stopDemo(){clearInterval(demoTimer);demoTimer=null;}
+
+  // GPS
+  var gps={watch:null,motion:null,grav:{x:0,y:0,z:0},lastFix:null},gpsFix=false;
+  async function startGPS(){
+    if(src.demo){stopDemo();src.demo=false;}src.gps=true;$('mTag').textContent='Live GPS';mapBuf=[];connStatus();
+    if(!navigator.geolocation){log('Geolocation unavailable here. Use your phone over HTTPS.');src.gps=false;if(!src.obd)startDemo();connStatus();return;}
+    try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission();}catch(e){}
+    gps.motion=function(ev){var a=ev.accelerationIncludingGravity;if(!a)return;
+      gps.grav.x=gps.grav.x*0.9+(a.x||0)*0.1;gps.grav.y=gps.grav.y*0.9+(a.y||0)*0.1;gps.grav.z=gps.grav.z*0.9+(a.z||0)*0.1;
+      var lx=(a.x||0)-gps.grav.x,ly=(a.y||0)-gps.grav.y,lz=(a.z||0)-gps.grav.z;S.gLat=lx/9.81;S.gLon=ly/9.81;S.gTot=Math.sqrt(lx*lx+ly*ly+lz*lz)/9.81;};
+    window.addEventListener('devicemotion',gps.motion);
+    gps.watch=navigator.geolocation.watchPosition(function(p){var c=p.coords;gpsFix=true;$('protoLbl').textContent='GPS fix';connStatus();
+      S.lat=c.latitude;S.lon=c.longitude;S.alt=c.altitude;S.acc=c.accuracy;if(c.heading!=null)S.head=c.heading;
+      var kmh;if(c.speed!=null&&!isNaN(c.speed))kmh=c.speed*3.6;else if(gps.lastFix){var d=haversine(gps.lastFix,c),dt=(p.timestamp-gps.lastFix.t)/1000;kmh=dt>0?d/dt*3.6:S.speed;}
+      if(!src.obd&&kmh!=null)S.speed=Math.max(0,kmh);S.engine=1;
+      pushMap(c.latitude,c.longitude,S.speed||0);addDist();
+      gps.lastFix={latitude:c.latitude,longitude:c.longitude,t:p.timestamp};logPoint(c.latitude,c.longitude,S.speed,p.timestamp,c.altitude);
+    },function(err){log('GPS error: '+err.message+' — check location permission.');},{enableHighAccuracy:true,maximumAge:0,timeout:8000});
+    log('Phone GPS on — map, speed, g‑force & trips.');
+  }
+  function stopGPS(silent){src.gps=false;gpsFix=false;if(gps.watch!=null){try{navigator.geolocation.clearWatch(gps.watch);}catch(e){}gps.watch=null;}
+    if(gps.motion){window.removeEventListener('devicemotion',gps.motion);gps.motion=null;}if(curTrip)endTrip();if(!silent)connStatus();}
+
+  // OBD
+  var PROFILES=[{s:'0000fff0-0000-1000-8000-00805f9b34fb',w:'0000fff2-0000-1000-8000-00805f9b34fb',n:'0000fff1-0000-1000-8000-00805f9b34fb'},
+    {s:'0000ffe0-0000-1000-8000-00805f9b34fb',w:'0000ffe1-0000-1000-8000-00805f9b34fb',n:'0000ffe1-0000-1000-8000-00805f9b34fb'},
+    {s:'0000ffe5-0000-1000-8000-00805f9b34fb',w:'0000ffe9-0000-1000-8000-00805f9b34fb',n:'0000ffe4-0000-1000-8000-00805f9b34fb'},
+    {s:'6e400001-b5a3-f393-e0a9-e50e24dcca9e',w:'6e400002-b5a3-f393-e0a9-e50e24dcca9e',n:'6e400003-b5a3-f393-e0a9-e50e24dcca9e'}];
+  var ble={dev:null,wc:null,buf:'',waiting:null,queue:[],busy:false,noWrite:false,tries:0,support:{},cycleT0:0,count:0},bleAlive=false;
+  var enc=new TextEncoder(),dec=new TextDecoder();
+  function onNotify(e){ble.buf+=dec.decode(e.target.value);if(ble.buf.indexOf('>')>=0){var r=ble.buf.replace(/>/g,'');ble.buf='';if(ble.waiting){var w=ble.waiting;ble.waiting=null;clearTimeout(w.to);w.resolve(r);}}}
+  function send(cmd,t){return new Promise(function(res){ble.queue.push({cmd:cmd,resolve:res,timeout:t||1500});pump();});}
+  function pump(){if(ble.busy||!ble.queue.length||!ble.wc)return;ble.busy=true;var job=ble.queue.shift();ble.buf='';
+    var to=setTimeout(function(){if(ble.waiting){ble.waiting=null;ble.busy=false;job.resolve('TIMEOUT');pump();}},job.timeout);
+    ble.waiting={resolve:function(r){ble.busy=false;job.resolve(r);pump();},to:to};var data=enc.encode(job.cmd+'\r');
+    var p=(!ble.noWrite&&ble.wc.writeValueWithoutResponse)?ble.wc.writeValueWithoutResponse(data):ble.wc.writeValue(data);
+    p.catch(function(){ble.noWrite=true;try{ble.wc.writeValue(data);}catch(e){}});}
+  function bytes(resp,pid){var c=resp.replace(/[\r\n ]/g,'').toUpperCase(),key='41'+pid.toUpperCase(),i=c.indexOf(key);if(i<0)return null;var t=c.slice(i+key.length),o=[];for(var j=0;j+1<t.length;j+=2){var b=parseInt(t.substr(j,2),16);if(isNaN(b))break;o.push(b);}return o;}
+  async function connectOBD(){
+    if(src.demo){stopDemo();src.demo=false;}src.obd=true;connStatus();
+    if(!navigator.bluetooth){log('Web Bluetooth unavailable here. Use Chrome on Android over HTTPS.');src.obd=false;if(!src.gps)startDemo();connStatus();return;}
+    try{var dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:PROFILES.map(function(p){return p.s;})});
+      ble.dev=dev;ble.tries=0;dev.addEventListener('gattserverdisconnected',onDrop);await openGatt(dev);
+    }catch(err){log('OBD connect cancelled: '+err);src.obd=false;if(!src.gps&&!src.demo)startDemo();connStatus();}
+  }
+  async function openGatt(dev){log('Connecting adapter…');var server=await dev.gatt.connect();var svcs=await server.getPrimaryServices(),prof=null,wc=null,nc=null;
+    for(var i=0;i<PROFILES.length&&!prof;i++)for(var k=0;k<svcs.length;k++)if(svcs[k].uuid===PROFILES[i].s){prof=PROFILES[i];wc=await svcs[k].getCharacteristic(prof.w);nc=await svcs[k].getCharacteristic(prof.n);break;}
+    if(!prof)for(var a=0;a<svcs.length&&!wc;a++){var chs=await svcs[a].getCharacteristics();for(var b=0;b<chs.length;b++){var pr=chs[b].properties;if((pr.write||pr.writeWithoutResponse)&&!wc)wc=chs[b];if(pr.notify&&!nc)nc=chs[b];}}
+    if(!wc||!nc){log('No serial characteristics on this adapter.');return;}
+    ble.wc=wc;await nc.startNotifications();nc.addEventListener('characteristicvaluechanged',onNotify);bleAlive=true;connStatus();log('Adapter connected. Init ELM327…');
+    var seq=['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0','0100'];for(var s=0;s<seq.length;s++){var r=await send(seq[s],seq[s]==='ATZ'?4000:2500);log(seq[s]+' → '+r.replace(/\r/g,' ').trim());}
+    var pr=await send('ATDPN',2000);$('protoLbl').textContent=('CAN '+pr.replace(/[\r\n ]/g,'')).slice(0,14);startPoll();}
+  function onDrop(){if(!bleAlive)return;bleAlive=false;connStatus();log('Adapter dropped — reconnecting…');if(ble.tries++<5&&ble.dev)setTimeout(function(){openGatt(ble.dev).catch(function(e){log('Reconnect failed: '+e);});},1200);}
+  function stopOBD(silent){src.obd=false;bleAlive=false;try{if(ble.dev&&ble.dev.gatt.connected)ble.dev.gatt.disconnect();}catch(e){}if(!silent)connStatus();}
+  var FAST=[['010C',function(b){S.rpm=((b[0]<<8)+b[1])/4;}],['010D',function(b){S.speed=b[0];}],['010B',function(b){S.boost=Math.max(0,(b[0]-baro)/100);}],['0111',function(b){S.thr=b[0]*100/255;}]];
+  var SLOW=[['0105',function(b){S.cool=b[0]-40;}],['010F',function(b){S.iat=b[0]-40;}],['0104',function(b){S.load=b[0]*100/255;}],['0142',function(b){S.bat=((b[0]<<8)+b[1])/1000;}],['0133',function(b){baro=b[0];}],['015C',function(b){S.oil=b[0]-40;}],['012F',function(b){S.fuelPct=b[0]*100/255;}],['0110',function(b){S.maf=((b[0]<<8)+b[1])/100;}]];
+  async function one(p){if(ble.support[p[0]]===false)return;var r=await send(p[0],1200);if(/NODATA|\?|TIMEOUT/.test(r.replace(/[\r\n ]/g,'').toUpperCase())){ble.support[p[0]]=false;return;}var b=bytes(r,p[0].slice(2));if(b&&b.length){ble.support[p[0]]=true;p[1](b);}}
+  function startPoll(){var ix=0;ble.cycleT0=performance.now();ble.count=0;
+    async function cycle(){if(!bleAlive){return;}for(var i=0;i<FAST.length;i++)await one(FAST[i]);await one(SLOW[ix%SLOW.length]);ix++;
+      S.engine=S.rpm>300?1:0;if(!src.gps)addDist();updFuel();ble.count++;
+      var dt=(performance.now()-ble.cycleT0)/1000;if(dt>=1){$('recHz').textContent=(ble.count/dt).toFixed(1)+'/s';ble.count=0;ble.cycleT0=performance.now();}
+      if(bleAlive)setTimeout(cycle,10);}cycle();}
+  async function readDTC(){if(!bleAlive){log('Turn on OBD · BLE first.');return;}var r=await send('03',3000),c=r.replace(/[\r\n ]/g,'').toUpperCase(),i=c.indexOf('43'),codes=[];
+    if(i>=0){var t=c.slice(i+2);for(var j=0;j+3<t.length;j+=4){var raw=t.substr(j,4);if(raw==='0000')continue;var f=parseInt(raw[0],16),sys=['P','P','P','P','C','C','C','C','B','B','B','B','U','U','U','U'][f];codes.push(sys+(f&3)+raw.slice(1));}}
+    S.dtc=codes;log('Fault codes: '+(codes.length?codes.join(' '):'none'));}
+  $('btnDtc').addEventListener('click',readDTC);
+  $('btnTank').addEventListener('click',function(){var v=prompt&&prompt('Fuel tank size in litres (A45 S ≈ 51):',S.tankL);if(v&&+v>0){S.tankL=+v;try{localStorage.setItem('amg_tank',S.tankL);}catch(e){}log('Tank set to '+S.tankL+' L.');}});
+
+  // ============ TRIP LOG (gzip, on-device) ============
+  var TKEY='amg_trips_v2',tripsCache=[],persistT=null,curTrip=null,lastPt=null,stationarySince=0,tripsOpen=false;
+  function loadTrips(){return tripsCache;}
+  function saveTrips(a){tripsCache=a.slice(0,80);schedulePersist();}
+  function schedulePersist(){clearTimeout(persistT);persistT=setTimeout(persistNow,600);}
+  function u8ToB64(u8){var s='',CH=0x8000;for(var i=0;i<u8.length;i+=CH)s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH));return btoa(s);}
+  function b64ToU8(b){var bin=atob(b),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
+  async function gzipB64(str){var cs=new CompressionStream('gzip');var buf=await new Response(new Blob([str]).stream().pipeThrough(cs)).arrayBuffer();return u8ToB64(new Uint8Array(buf));}
+  async function gunzipB64(b){var ds=new DecompressionStream('gzip');return await new Response(new Blob([b64ToU8(b)]).stream().pipeThrough(ds)).text();}
+  async function persistNow(){var json=JSON.stringify(tripsCache);try{if(window.CompressionStream)localStorage.setItem(TKEY,'gz:'+await gzipB64(json));else localStorage.setItem(TKEY,json);}
+    catch(e){while(tripsCache.length>1){tripsCache.pop();try{localStorage.setItem(TKEY,JSON.stringify(tripsCache));log('Storage limit — oldest trip dropped.');break;}catch(x){}}}}
+  async function initTrips(){var raw='';try{raw=localStorage.getItem(TKEY)||'';}catch(e){}try{if(raw.indexOf('gz:')===0&&window.DecompressionStream)tripsCache=JSON.parse(await gunzipB64(raw.slice(3)));else if(raw)tripsCache=JSON.parse(raw);}catch(e){tripsCache=[];}if(!tripsCache.length)seedExample();if(tripsOpen)renderList();}
+  function setAutolog(on){$('recState').textContent=on?'logging':'idle';$('recDot').className=on?'dot g':'dot';}
+  function logPoint(lat,lon,spd,ts,alt){if(lat==null||lon==null)return;spd=spd||0;
+    if(!curTrip){if(spd<4)return;curTrip={id:ts,start:ts,end:ts,pts:[]};log('New trip started.');setAutolog(true);}
+    if(lastPt){var dt=(ts-lastPt.ts)/1000,dd=haversine({latitude:lastPt.lat,longitude:lastPt.lon},{latitude:lat,longitude:lon});if(dt<1.2&&dd<8){curTrip.end=ts;return;}}
+    curTrip.pts.push([ts,+lat.toFixed(5),+lon.toFixed(5),Math.round(spd),alt!=null?Math.round(alt):null]);curTrip.end=ts;lastPt={ts:ts,lat:lat,lon:lon};
+    if(spd<3){if(!stationarySince)stationarySince=ts;else if(ts-stationarySince>120000)endTrip();}else stationarySince=0;}
+  function endTrip(){if(!curTrip)return;if(curTrip.pts.length>5){var all=loadTrips();all.unshift(curTrip);saveTrips(all);log('Trip saved — '+curTrip.pts.length+' pts.');if(tripsOpen)renderList();}curTrip=null;lastPt=null;stationarySince=0;setAutolog(false);}
+  function tripStats(t){var d=0,mv=0,mx=0,p=t.pts;for(var i=1;i<p.length;i++){d+=haversine({latitude:p[i-1][1],longitude:p[i-1][2]},{latitude:p[i][1],longitude:p[i][2]});var dt=(p[i][0]-p[i-1][0])/1000;if(p[i][3]>3)mv+=dt;if(p[i][3]>mx)mx=p[i][3];}return {distM:d,durS:(t.end-t.start)/1000,moveS:mv,maxS:mx,stops:computeStops(p)};}
+  function computeStops(p){var st=[],i=0;while(i<p.length){if(p[i][3]<3){var j=i,la=0,lo=0,n=0;while(j<p.length&&p[j][3]<3){la+=p[j][1];lo+=p[j][2];n++;j++;}var dur=(p[j-1][0]-p[i][0])/1000;if(dur>=90)st.push({lat:la/n,lon:lo/n,start:p[i][0],dur:dur});i=j;}else i++;}return st;}
+  function dot2(ctx,x,y,col,dpr,ring){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,ring?7*dpr:6*dpr,0,7);ctx.fill();if(ring){ctx.strokeStyle='#1a1205';ctx.lineWidth=2*dpr;ctx.stroke();}}
+  function drawTripMap(t){var c=$('tripMap');if(!c||!c.getContext)return;var dpr=Math.min(2,window.devicePixelRatio||1),rect=c.getBoundingClientRect();c.width=(rect.width||320)*dpr;c.height=280*dpr;var ctx=c.getContext('2d'),p=t.pts;ctx.clearRect(0,0,c.width,c.height);if(p.length<2)return;
+    var mnla=1e9,mxla=-1e9,mnlo=1e9,mxlo=-1e9;p.forEach(function(q){mnla=Math.min(mnla,q[1]);mxla=Math.max(mxla,q[1]);mnlo=Math.min(mnlo,q[2]);mxlo=Math.max(mxlo,q[2]);});
+    var midla=(mnla+mxla)/2,kx=Math.cos(midla*Math.PI/180),pad=26*dpr,W=c.width-2*pad,H=c.height-2*pad,slo=(mxlo-mnlo)*kx||1e-5,sla=(mxla-mnla)||1e-5,sc=Math.min(W/slo,H/sla);
+    function X(lo){return pad+(W-sc*slo)/2+(lo-mnlo)*kx*sc;}function Y(la){return pad+(H-sc*sla)/2+(mxla-la)*sc;}
+    ctx.lineWidth=4*dpr;ctx.lineJoin='round';ctx.lineCap='round';for(var i=1;i<p.length;i++){ctx.strokeStyle=spdColor(p[i][3]);ctx.beginPath();ctx.moveTo(X(p[i-1][2]),Y(p[i-1][1]));ctx.lineTo(X(p[i][2]),Y(p[i][1]));ctx.stroke();}
+    computeStops(p).forEach(function(s){dot2(ctx,X(s.lon),Y(s.lat),'#ffb23e',dpr,true);});dot2(ctx,X(p[0][2]),Y(p[0][1]),'#36d47f',dpr);dot2(ctx,X(p[p.length-1][2]),Y(p[p.length-1][1]),'#f4f6f8',dpr);}
+  function pad2(n){return ('0'+n).slice(-2);}
+  function fmtDur(s){s=Math.round(s);var h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60;return h?h+'h '+pad2(m)+'m':(m?m+'m '+pad2(ss)+'s':ss+'s');}
+  function fmtTime(ts){var d=new Date(ts);return pad2(d.getHours())+':'+pad2(d.getMinutes());}
+  function fmtDate(ts){return new Date(ts).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});}
+  function uDist(m){return S.mph?(m/1609.34).toFixed(1)+' mi':(m/1000).toFixed(1)+' km';}
+  function uSpd(k){return Math.round(S.mph?k*KMH2MPH:k)+(S.mph?' mph':' kmh');}
+  function openTrips(){tripsOpen=true;tab='trips';$('tripsView').hidden=false;$('tripDetail').hidden=true;$('tripsList').hidden=false;renderList();}
+  function closeTrips(){tripsOpen=false;$('tripsView').hidden=true;tab='race';selTab('race');}
+  function renderList(){var all=loadTrips(),L=$('tripsList');
+    if(!all.length){L.innerHTML='<p style="color:var(--muted);font-size:.86rem;line-height:1.5">No trips yet. Turn on <b style="color:var(--amg-2)">Phone GPS</b> and drive — every journey saves here with its route, speeds, times and stops.</p>';return;}
+    L.innerHTML=all.map(function(t,ix){var s=tripStats(t);return '<div class="tcard" data-ix="'+ix+'"><div style="flex:1;min-width:0"><div style="font-family:var(--display);font-weight:700;font-size:1.06rem">'+fmtDate(t.start)+' · '+fmtTime(t.start)+(t.example?' <span class="badgeex">EXAMPLE</span>':'')+'</div><div style="color:var(--muted);font-size:.78rem;margin-top:3px">'+uDist(s.distM)+' · '+fmtDur(s.durS)+' · '+s.stops.length+' stop'+(s.stops.length===1?'':'s')+'</div></div><div style="text-align:right;font-family:var(--display)"><div style="font-weight:700;color:var(--amg-2);font-size:1.18rem">'+Math.round(S.mph?s.maxS*KMH2MPH:s.maxS)+'</div><div style="font-size:.48rem;letter-spacing:.2em;color:var(--muted)">TOP '+(S.mph?'MPH':'KMH')+'</div></div></div>';}).join('');
+    try{var raw=localStorage.getItem(TKEY)||'';L.insertAdjacentHTML('beforeend','<p style="color:var(--muted);font-size:.66rem;margin-top:14px;letter-spacing:.04em">'+all.length+' trips · '+(raw.length/1024).toFixed(0)+' KB on device'+(raw.indexOf("gz:")===0?' · gzip-compressed':'')+' · nothing leaves your phone</p>');}catch(e){}}
+  function openTrip(ix){var all=loadTrips(),t=all[ix];if(!t)return;var s=tripStats(t);$('tripsList').hidden=true;$('tripDetail').hidden=false;
+    var stopsHtml=s.stops.length?s.stops.map(function(st,i){return '<div class="stop"><div style="color:var(--amber)">●</div><div style="flex:1"><b>Stop '+(i+1)+'</b> · stayed '+fmtDur(st.dur)+'<div style="color:var(--muted);font-size:.72rem;margin-top:2px">arrived '+fmtTime(st.start)+' · '+st.lat.toFixed(5)+', '+st.lon.toFixed(5)+'</div></div></div>';}).join(''):'<div class="stop" style="border:0;color:var(--muted)">No stops over 90s on this trip.</div>';
+    $('tripDetail').innerHTML='<div style="font-family:var(--display);font-weight:700;font-size:1.15rem;margin-bottom:4px">'+fmtDate(t.start)+' · '+fmtTime(t.start)+' → '+fmtTime(t.end)+(t.example?' <span class="badgeex">EXAMPLE</span>':'')+'</div><div class="mlegend"><span><i style="background:rgb(0,110,200)"></i>Slow</span><span><i style="background:rgb(0,214,255)"></i>Cruise</span><span><i style="background:rgb(255,178,62)"></i>Fast</span><span><i style="background:rgb(255,59,71)"></i>Peak</span><span style="margin-left:auto">● start ● end ● stop</span></div><canvas id="tripMap" class="tmap" height="280"></canvas><div class="tstats"><div class="tstat"><div class="k">Distance</div><div class="v">'+uDist(s.distM)+'</div></div><div class="tstat"><div class="k">Duration</div><div class="v">'+fmtDur(s.durS)+'</div></div><div class="tstat"><div class="k">Moving</div><div class="v">'+fmtDur(s.moveS)+'</div></div><div class="tstat"><div class="k">Avg speed</div><div class="v">'+(s.moveS>0?uSpd(s.distM/s.moveS*3.6):'—')+'</div></div><div class="tstat"><div class="k">Top speed</div><div class="v">'+uSpd(s.maxS)+'</div></div><div class="tstat"><div class="k">Stops</div><div class="v">'+s.stops.length+'</div></div></div><div style="font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:14px 0 4px">Stops & timings</div>'+stopsHtml;
+    drawTripMap(t);}
+  $('tripsBack').addEventListener('click',function(){if(!$('tripDetail').hidden){$('tripDetail').hidden=true;$('tripsList').hidden=false;}else closeTrips();});
+  $('tripsList').addEventListener('click',function(e){var c=e.target.closest('.tcard');if(c)openTrip(+c.dataset.ix);});
+  function seedExample(){if(tripsCache.length)return;var t0=Date.now()-5400000,pts=[],lat=51.5100,lon=-0.1300,tt=t0;
+    function push(sp){pts.push([tt,+lat.toFixed(5),+lon.toFixed(5),Math.round(sp),40]);}
+    for(var i=0;i<40;i++){lat+=0.00009;lon+=0.00024;tt+=15000;push(Math.min(72,10+i*3));}
+    for(var j=0;j<34;j++){tt+=15000;push(0);}
+    for(var k=0;k<48;k++){lat+=0.00021;lon-=0.00008;tt+=15000;push(28+Math.round(42*Math.abs(Math.sin(k/4))));}
+    for(var m=0;m<12;m++){tt+=15000;push(0);}
+    for(var n=0;n<30;n++){lat-=0.00013;lon-=0.00018;tt+=15000;push(Math.max(0,56-n*1.7));}
+    tripsCache.unshift({id:t0,start:t0,end:tt,pts:pts,example:true});schedulePersist();}
+
+  // ============ car photo ============
+  function applyCar(url){var im=$('carPhoto'),svg=$('carhero').querySelector('.carsvg');if(url){im.src=url;im.hidden=false;svg.style.opacity='.1';}else{im.hidden=true;svg.style.opacity='1';}}
+  $('btnCarPhoto').addEventListener('click',function(){$('carFile').click();});
+  $('carFile').addEventListener('change',function(e){var f=e.target.files&&e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var img=new Image();img.onload=function(){var cv=document.createElement('canvas'),w=Math.min(960,img.width),sc=w/img.width;cv.width=w;cv.height=Math.round(img.height*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);var url=cv.toDataURL('image/jpeg',0.82);try{localStorage.setItem('amg_car',url);}catch(x){log('Photo kept for this session (too large to save).');}applyCar(url);log('Your car photo set.');};img.src=r.result;};r.readAsDataURL(f);});
+
+  // ============ tabs + source wiring ============
+  function selTab(t){tab=t;Array.prototype.forEach.call($('tabs').children,function(b){b.classList.toggle('sel',b.dataset.tab===t);});
+    $('raceView').hidden=t!=='race';$('everyView').hidden=t!=='every';
+    if(t==='trips')openTrips();else{$('tripsView').hidden=true;tripsOpen=false;}
+    if(t==='race')sizeTach();if(t==='every'){if(useTiles)initLeaflet();else sizeMap();}}
+  $('tabs').addEventListener('click',function(e){var b=e.target.closest('button');if(b)selTab(b.dataset.tab);});
+  $('srcbar').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var s=b.dataset.src;
+    if(s==='demo'){startDemo();}
+    else if(s==='gps'){if(src.gps)stopGPS();else startGPS();if(!src.gps&&!src.obd)startDemo();}
+    else if(s==='obd'){if(src.obd)stopOBD();else connectOBD();if(!src.gps&&!src.obd)startDemo();}
+    connStatus();});
+  $('center').addEventListener('click',function(){S.mph=!S.mph;try{localStorage.setItem('amg_mph',S.mph?'1':'0');}catch(e){}});
+  $('btnExport');
+
+  // ============ boot ============
+  window.addEventListener('resize',function(){sizeTach();sizeMap();sizeGraph();});
+  sizeTach();sizeMap();sizeGraph();initTrips();
+  try{var cp=localStorage.getItem('amg_car');if(cp)applyCar(cp);}catch(e){}
+  requestAnimationFrame(frame);
+  startDemo();
+  if(!navigator.bluetooth&&!navigator.geolocation)log('Sensors blocked in this context — Demo only. Install on your phone for live data.');
+})();
+</script>
