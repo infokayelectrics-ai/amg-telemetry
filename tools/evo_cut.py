@@ -35,17 +35,17 @@ def duration(p):
 
 def find_track(folder, given):
     if given:
-        return Path(given)
+        return Path(given).resolve()
     files = [p for p in Path(folder).iterdir() if p.suffix.lower() in AUDIO]
     hits = [p for p in files if "hurricane" in p.name.lower()]
     pick = (hits or sorted(files, key=lambda p: p.stat().st_mtime, reverse=True) or [None])[0]
     if not pick:
         sys.exit(f"No music file found in {folder}. Use --track.")
-    return pick
+    return pick.resolve()
 
 
 def find_clips(folder, out_name):
-    clips = sorted(p for p in Path(folder).iterdir()
+    clips = sorted(p.resolve() for p in Path(folder).iterdir()
                    if p.suffix.lower() in VIDEO and not p.name.startswith(out_name))
     if not clips:
         sys.exit(f"No video clips found in {folder}. Use --clips.")
@@ -59,9 +59,17 @@ def plan_cuts(track, max_len):
         y = y[: int(max_len * sr)]
     tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time")
     tempo = float(np.atleast_1d(tempo)[0])
-    beats = list(beats)
     if len(beats) < 8:
         sys.exit("Could not find a beat in the track.")
+    # Quiet intros and breakdowns often get no detected beats. Extend the grid
+    # at the detected tempo back to the start and on to the end of the track,
+    # so the cut starts with the music instead of at the first loud beat.
+    period = float(np.polyfit(np.arange(len(beats)), beats, 1)[0])  # least-squares spacing
+    tempo = 60.0 / period
+    dur = len(y) / sr
+    head = np.arange(beats[0] - period, 0, -period)[::-1]
+    tail = np.arange(beats[-1] + period, dur - 0.05, period)
+    beats = [float(b) for b in np.concatenate([head, beats, tail])]
     rms = librosa.feature.rms(y=y)[0]
     t_rms = librosa.times_like(rms, sr=sr)
     bars = beats[::4]
@@ -130,30 +138,35 @@ def main():
     lengths = {c: duration(c) for c in clips}
     cursor = {c: min(1.0, lengths[c] * 0.1) for c in clips}
     parts, log = [], []
+    # Snap every cut to the 24fps frame grid and size each part in whole frames,
+    # so rounding can't build up and push later cuts off the beat.
+    frames = [(round(t0 * 24), round(t1 * 24)) for t0, t1 in cuts]
     for n, (t0, t1) in enumerate(cuts):
-        need = t1 - t0
+        nf = frames[n][1] - frames[n][0]
+        need = nf / 24
         for k in range(len(clips)):
             c = clips[(n + k) % len(clips)]
-            if cursor[c] + need > lengths[c]:
+            if cursor[c] + need + 0.1 > lengths[c]:
                 cursor[c] = min(1.0, lengths[c] * 0.1)          # wrap round to the start of the take
-            if cursor[c] + need <= lengths[c]:
+            if cursor[c] + need + 0.1 <= lengths[c]:
                 break
         else:
             sys.exit(f"Every clip is shorter than {need:.1f}s.")
         start = cursor[c]
         cursor[c] += need + 0.5
         part = work / f"p{n:04d}.mp4"
-        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", str(c), "-t", f"{need:.3f}",
-             "-an", "-vf", vf, "-c:v", "libx264", "-preset", "fast", "-crf", "15", part.name], cwd=work)
+        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", str(c), "-t", f"{need + 0.5:.3f}",
+             "-an", "-vf", vf, "-frames:v", str(nf), "-c:v", "libx264", "-preset", "fast", "-crf", "15", part.name], cwd=work)
         parts.append(part.name)
         log.append(f"{n + 1:03d}  {t0:7.2f}s  {need:5.2f}s  {c.name}  from {start:.2f}s")
         print(f"\r{n + 1}/{len(cuts)}", end="", flush=True)
     print()
     (work / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
-    total = cuts[-1][1] - cuts[0][0]
+    total = (frames[-1][1] - frames[0][0]) / 24
     out = Path(a.out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
     run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", "list.txt",
-         "-ss", f"{cuts[0][0]:.3f}", "-t", f"{total:.3f}", "-i", str(track),
+         "-ss", f"{frames[0][0] / 24:.3f}", "-t", f"{total:.3f}", "-i", str(track),
          "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k",
          "-af", f"afade=t=in:d=0.5,afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5",
          "-shortest", "-movflags", "+faststart", str(out)], cwd=work)
