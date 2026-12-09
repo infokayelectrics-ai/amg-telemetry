@@ -57,44 +57,36 @@ def plan_cuts(track, max_len):
     y, sr = librosa.load(str(track), sr=22050, mono=True)
     if max_len:
         y = y[: int(max_len * sr)]
-    tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time")
+    end = len(y) / sr
+    tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time", trim=False)
     tempo = float(np.atleast_1d(tempo)[0])
+    beats = list(beats)
     if len(beats) < 8:
         sys.exit("Could not find a beat in the track.")
-    # Quiet intros and breakdowns often get no detected beats. Extend the grid
-    # at the detected tempo back to the start and on to the end of the track,
-    # so the cut starts with the music instead of at the first loud beat.
-    period = float(np.polyfit(np.arange(len(beats)), beats, 1)[0])  # least-squares spacing
+    # Least-squares spacing: librosa rounds beats to its 23ms hop, which makes
+    # the median gap 2-3% off and the filled-in intro drift off the beat.
+    period = float(np.polyfit(np.arange(len(beats)), beats, 1)[0])
     tempo = 60.0 / period
-    dur = len(y) / sr
-    head = np.arange(beats[0] - period, 0, -period)[::-1]
-    tail = np.arange(beats[-1] + period, dur - 0.05, period)
-    beats = [float(b) for b in np.concatenate([head, beats, tail])]
+    while beats[0] - period > 0.05:          # fill a quiet intro the tracker skipped
+        beats.insert(0, beats[0] - period)
+    while beats[-1] + period < end - 0.05:   # and a quiet outro
+        beats.append(beats[-1] + period)
     rms = librosa.feature.rms(y=y)[0]
     t_rms = librosa.times_like(rms, sr=sr)
-    bars = beats[::4]
-    energy = [float(rms[(t_rms >= a) & (t_rms < b)].mean()) for a, b in zip(bars, bars[1:])]
-    lo, hi = np.quantile(energy, [0.35, 0.75])
+
+    def bar_energy(t):
+        m = (t_rms >= t) & (t_rms < t + 4 * period)
+        return float(rms[m].mean()) if m.any() else 0.0
+
+    energies = [bar_energy(t) for t in beats[::4]]
+    lo, hi = np.quantile(energies, [0.35, 0.75])
     cuts, i = [], 0
-    while i < len(bars) - 1:
-        e = energy[i]
-        if e < lo:            # quiet: intro / breakdown -> 2 bars a shot
-            step_beats = 8
-        elif e < hi:          # build -> 1 bar a shot
-            step_beats = 4
-        else:                 # drop -> half a bar a shot
-            step_beats = 2
-        b0 = i * 4
-        b1 = min(b0 + step_beats, len(beats) - 1)
-        if b1 <= b0:
-            break
-        cuts.append((beats[b0], beats[b1]))
-        i = b1 // 4 if step_beats >= 4 else i + (1 if (b0 + step_beats) % 4 == 0 else 0)
-        if step_beats == 2:   # second half of the bar
-            b2 = min(b1 + 2, len(beats) - 1)
-            if b2 > b1:
-                cuts.append((beats[b1], beats[b2]))
-            i += 1
+    while i < len(beats) - 1:
+        e = bar_energy(beats[i])
+        step = 8 if e < lo else 4 if e < hi else 2   # quiet: 2 bars, build: 1 bar, drop: half a bar
+        j = min(i + step, len(beats) - 1)
+        cuts.append((beats[i], beats[j]))
+        i = j
     return tempo, cuts
 
 
