@@ -46,7 +46,8 @@ def find_track(folder, given):
 
 def find_clips(folder, out_name):
     clips = sorted(p.resolve() for p in Path(folder).iterdir()
-                   if p.suffix.lower() in VIDEO and not p.name.startswith(out_name))
+                   if p.suffix.lower() in VIDEO and not p.name.startswith(out_name)
+                   and not p.with_suffix(".cuts.txt").exists())   # skip earlier renders
     if not clips:
         sys.exit(f"No video clips found in {folder}. Use --clips.")
     return clips
