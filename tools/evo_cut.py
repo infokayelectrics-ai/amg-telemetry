@@ -28,6 +28,7 @@ VIDEO = {".mp4", ".mov", ".mkv", ".m4v", ".avi"}
 AUDIO = {".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg", ".aif", ".aiff"}
 HERE = Path(__file__).resolve().parent
 DEFAULT_LUT = HERE.parent / "media" / "luts" / "AMG_Cold_Night.cube"
+DAY_LUT = HERE.parent / "media" / "luts" / "AMG_Forest_Golden.cube"
 
 
 def run(cmd, **kw):
@@ -161,6 +162,9 @@ def main():
     ap.add_argument("--hd", action="store_true", help="1920x1080 instead of 3840x2160 (faster)")
     ap.add_argument("--max-length", type=float, default=0, help="stop after this many seconds of the track")
     ap.add_argument("--grain", type=int, default=5, help="film grain strength, 0 for none")
+    ap.add_argument("--day-lut", default=str(DAY_LUT),
+                    help="LUT for the day shots (default AMG_Forest_Golden.cube); 'none' to use --lut everywhere")
+    ap.add_argument("--day-shots", default="1-6", help="clip number prefixes that get --day-lut (default 1-6)")
     ap.add_argument("--stems", nargs="+", help="stem folder or files; the drum stem drives the beat")
     ap.add_argument("--beat-track", help="audio to detect beats on (default: the drum stem, else --track)")
     ap.add_argument("--music-lufs", type=float, default=-14.0, help="music loudness (default -14 LUFS)")
@@ -189,16 +193,27 @@ def main():
     W, H = (1920, 1080) if a.hd else (3840, 2160)
     bar = round((H - W / 2.39) / 2)
     shutil.copy(a.lut, work / "look.cube")           # relative names avoid Windows path escaping
-    chain = []
+    day = a.day_lut and a.day_lut.lower() != "none"
+    if day:
+        shutil.copy(a.day_lut, work / "day.cube")
+    lo_s, _, hi_s = a.day_shots.partition("-")
+    day_range = range(int(lo_s), int(hi_s or lo_s) + 1)
+
+    def vf_for(clip):
+        m = re.match(r"(\d+)_", clip.name)
+        look = "day.cube" if day and m and int(m.group(1)) in day_range else "look.cube"
+        chain = []
+        if a.log_lut:
+            chain.append("lut3d=log.cube")
+        chain += [f"scale={W}:{H}:force_original_aspect_ratio=increase", f"crop={W}:{H}", "fps=24",
+                  f"lut3d={look}"]
+        if a.grain:
+            chain.append(f"noise=alls={a.grain}:allf=t")
+        chain += [f"drawbox=0:0:iw:{bar}:black:fill", f"drawbox=0:ih-{bar}:iw:{bar}:black:fill", "format=yuv420p"]
+        return ",".join(chain)
+
     if a.log_lut:
         shutil.copy(a.log_lut, work / "log.cube")
-        chain.append("lut3d=log.cube")
-    chain += [f"scale={W}:{H}:force_original_aspect_ratio=increase", f"crop={W}:{H}", "fps=24",
-              "lut3d=look.cube"]
-    if a.grain:
-        chain.append(f"noise=alls={a.grain}:allf=t")
-    chain += [f"drawbox=0:0:iw:{bar}:black:fill", f"drawbox=0:ih-{bar}:iw:{bar}:black:fill", "format=yuv420p"]
-    vf = ",".join(chain)
 
     lengths = {c: duration(c) for c in clips}
     cursor = {c: min(1.0, lengths[c] * 0.1) for c in clips}
@@ -221,7 +236,7 @@ def main():
         cursor[c] += need + 0.5
         part = work / f"p{n:04d}.mp4"
         run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", str(c), "-t", f"{need + 0.5:.3f}",
-             "-an", "-vf", vf, "-frames:v", str(nf), "-c:v", "libx264", "-preset", "fast", "-crf", "15", part.name], cwd=work)
+             "-an", "-vf", vf_for(c), "-frames:v", str(nf), "-c:v", "libx264", "-preset", "fast", "-crf", "15", part.name], cwd=work)
         parts.append(part.name)
         log.append(f"{n + 1:03d}  {t0:7.2f}s  {need:5.2f}s  {c.name}  from {start:.2f}s")
         edl.append((c, start, frames[n][0] - frames[0][0], nf))
