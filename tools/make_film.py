@@ -5,8 +5,11 @@
 
 Installs librosa/numpy with pip, and ffmpeg with winget (Windows) or brew (macOS)
 if it is not on PATH. Writes A45_preview.mp4 (HD) and A45_Night_Run_4K.mp4 to
-Downloads, each with a .cuts.txt cut list. Extra arguments go to evo_cut.py,
-e.g. --log-lut "C:/LUTs/Mi-LOG_to_709.cube" if the clips were shot in Log.
+Downloads, each with a .cuts.txt cut list and a .fcpxml Resolve timeline, then
+builds the Resolve project (resolve_project.py) and opens the preview.
+Extra arguments go to evo_cut.py, e.g. --clips <A45_ordered> --track <mix>
+--stems <stem folder> (beats from the drum stem), or
+--log-lut "C:/LUTs/Mi-LOG_to_709.cube" if the clips were shot in Log.
 """
 import os, platform, shutil, subprocess, sys
 from pathlib import Path
@@ -56,8 +59,23 @@ def main():
     for name, flags in (("A45_preview.mp4", ["--hd"]), ("A45_Night_Run_4K.mp4", [])):
         if sh(cut + flags + ["--out", str(DL / name)] + extra):
             sys.exit(f"Render of {name} failed; see the message above.")
-    print(f"\nDone. Open in DaVinci Resolve:\n  {DL / 'A45_Night_Run_4K.mp4'}\n"
-          f"  cut list: {DL / 'A45_Night_Run_4K.cuts.txt'}")
+    film = DL / "A45_Night_Run_4K.mp4"
+    log_lut = extra[extra.index("--log-lut") + 1:extra.index("--log-lut") + 2] if "--log-lut" in extra else []
+    sh([sys.executable, str(HERE / "resolve_project.py"), str(film.with_suffix(".fcpxml"))]
+       + (["--log-lut"] + log_lut if log_lut else []))
+    print(f"\nDone.\n  4K film:  {film}\n  cut list: {film.with_suffix('.cuts.txt')}\n"
+          f"  Resolve timeline: {film.with_suffix('.fcpxml')}\n  preview:  {DL / 'A45_preview.mp4'}")
+    open_file(DL / "A45_preview.mp4")
+
+
+def open_file(p):
+    try:
+        if platform.system() == "Windows":
+            os.startfile(p)  # noqa: S606
+        else:
+            subprocess.Popen(["open" if platform.system() == "Darwin" else "xdg-open", str(p)])
+    except OSError:
+        pass
 
 
 if __name__ == "__main__":
